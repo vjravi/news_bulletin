@@ -9,7 +9,7 @@ Every scraper is an `async` function that returns `list[dict]`. Each dict must h
 | `id` | `str` | **Stable** unique identifier. Must not change between runs for the same article (votes reference this). Use a deterministic hash — e.g. `hashlib.md5(url.encode()).hexdigest()[:12]` or a stable API ID. Do **not** use Python's `hash()` (PYTHONHASHSEED is random). |
 | `title` | `str` | Article headline |
 | `url` | `str` | Link to the full article |
-| `source` | `str` | Short source key used in filtering (e.g. `"hackernews"`, `"reddit"`, `"arxiv"`) |
+| `source` | `str` | Short source key used in filtering (e.g. `"hackernews"`, `"medium"`, `"arxiv"`) |
 | `category` | `str` | Display label on the card badge |
 | `timestamp` | `str` | ISO 8601 datetime, e.g. `"2026-05-20T08:00:00"` |
 | `score` | `int \| None` | Upvote/engagement count; `None` if not applicable |
@@ -76,21 +76,21 @@ async def scrape_example(max_items: int = 10) -> list[dict]:
    ```
    The `icon` field is a [Material Symbols](https://fonts.google.com/icons) name.
 
-## Example A: Adding a new subreddit
+## Example A: Adding a Medium publication
 
-No new scraper needed. The existing `scrape_reddit` accepts a list of subreddits. Just edit `config.yaml`:
+No new scraper needed. Add the feed name to `config.yaml`:
 
 ```yaml
 sources:
-  reddit:
-    enabled: true
-    subreddits:
-      - "LocalLLaMA"
-      - "MachineLearning"   # <-- add here
-    max_items: 20
+  medium:
+    publications:
+      - "google-cloud"
+      - "netflix-techblog"   # medium.com/feed/netflix-techblog
 ```
 
-Each subreddit's posts are fetched and mixed into the `reddit` source category.
+Posts from the last 48 hours are mixed into the `medium` source category. Member-only posts have no text in the feed, so they appear without a summary.
+
+---
 
 ## Example B: Adding arXiv as a new source
 

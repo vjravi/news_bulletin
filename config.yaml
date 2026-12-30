@@ -2,13 +2,12 @@ llm:
   # Provider-agnostic via LiteLLM. The provider is encoded in the model string.
   #   Ollama (local):  "ollama/qwen3:30b-a3b"   (set api_base to your Ollama server)
   #   Anthropic:       "anthropic/claude-sonnet-4-6"   (set ANTHROPIC_API_KEY env var)
-  #   OpenAI:          "openai/gpt-4.1"               (set OPENAI_API_KEY env var)
-  model: "ollama/qwen3:8b"
+  #   OpenAI:          "openai/gpt-6-luna"            (set OPENAI_API_KEY env var)
+  model: "openai/gpt-6-luna"
   # Models offered in the UI dropdown. The selected model applies to that refresh run only.
   models:
     - "ollama/qwen3:8b"
-    - "openai/gpt-4.1"
-    - "openai/gpt-4o-mini"
+    - "openai/gpt-6-luna"
     - "anthropic/claude-sonnet-4-6"
   api_base: "http://localhost:11434"   # used by Ollama; ignored/null for cloud providers
 
@@ -16,16 +15,19 @@ sources:
   hackernews:
     enabled: true
     max_items: 20
-  reddit:
+  medium:
     enabled: true
-    subreddits:
-      - "LocalLLaMA"
-    max_items: 15
+    publications:          # medium.com/feed/<name>
+      - "google-cloud"
+      - "google-developer-experts"
+      - "netflix-techblog"
+      - "ai-advances"
+      - "towards-artificial-intelligence"
+    max_items: 20
   tldr:
     enabled: true
   papers:
     enabled: true
-    filter: "date"  # date | week | month
 
 storage:
   data_dir: "./data"

@@ -10,7 +10,7 @@ from langgraph.graph import StateGraph, END
 
 from src.config import load_config
 from src.scrapers.hackernews import scrape_hackernews
-from src.scrapers.reddit import scrape_reddit
+from src.scrapers.medium import scrape_medium
 from src.scrapers.tldr import scrape_tldr
 from src.scrapers.papers import scrape_huggingface_papers
 from src.summarizer import summarize_items
@@ -35,17 +35,15 @@ async def _scrape_all(config: dict) -> list[dict]:
         max_items = sources["hackernews"].get("max_items", 20)
         tasks.append(scrape_hackernews(max_items))
 
-    if sources.get("reddit", {}).get("enabled"):
-        subreddits = sources["reddit"].get("subreddits", ["LocalLLaMA"])
-        max_items = sources["reddit"].get("max_items", 15)
-        tasks.append(scrape_reddit(subreddits, max_items))
+    if sources.get("medium", {}).get("enabled"):
+        max_items = sources["medium"].get("max_items", 20)
+        tasks.append(scrape_medium(sources["medium"]["publications"], max_items))
 
     if sources.get("tldr", {}).get("enabled"):
         tasks.append(scrape_tldr())
 
     if sources.get("papers", {}).get("enabled"):
-        filter_type = sources["papers"].get("filter", "date")
-        tasks.append(scrape_huggingface_papers(filter_type))
+        tasks.append(scrape_huggingface_papers())
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
     items = []
@@ -54,7 +52,17 @@ async def _scrape_all(config: dict) -> list[dict]:
             print(f"[scraper error] {r}")
         else:
             items.extend(r)
-    return items
+    return _dedupe(items)
+
+
+def _dedupe(items: list[dict]) -> list[dict]:
+    """The same link can come from two sources. Keep the copy with the most text."""
+    best = {}
+    for item in items:
+        current = best.get(item["id"])
+        if current is None or len(item["raw_text"]) > len(current["raw_text"]):
+            best[item["id"]] = item
+    return list(best.values())
 
 
 async def scrape_node(state: PipelineState) -> PipelineState:

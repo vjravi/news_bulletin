@@ -1,48 +1,38 @@
 import httpx
-from bs4 import BeautifulSoup
-from datetime import date, datetime, timezone
+from datetime import date, timedelta
+
+from src.scrapers.ids import article_id
 
 
 HEADERS = {"User-Agent": "news-summarizer/1.0"}
-BASE_URL = "https://huggingface.co/papers"
+API_URL = "https://huggingface.co/api/daily_papers"
 
 
-async def scrape_huggingface_papers(filter_type: str = "date") -> list[dict]:
-    if filter_type == "date":
-        url = f"{BASE_URL}/date/{date.today().isoformat()}"
-    elif filter_type == "week":
-        url = f"{BASE_URL}?week=true"
-    elif filter_type == "month":
-        url = f"{BASE_URL}?month=true"
-    else:
-        url = BASE_URL
-
-    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
-        resp = await client.get(url)
-        resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
+def parse_papers(entries: list[dict]) -> list[dict]:
     items = []
-
-    for article in soup.find_all("article"):
-        h3 = article.find("h3")
-        if not h3:
-            continue
-        title = h3.get_text(strip=True)
-        link_tag = article.find("a", href=True)
-        href = link_tag["href"] if link_tag else ""
-        paper_url = href if href.startswith("http") else f"https://huggingface.co{href}"
-        abstract_tag = article.find("p")
-        raw_text = abstract_tag.get_text(strip=True) if abstract_tag else title
-
+    for entry in entries:
+        paper = entry["paper"]
+        url = f"https://huggingface.co/papers/{paper['id']}"
         items.append({
-            "id": f"paper_{abs(hash(title)) % 10**8}",
-            "title": title,
-            "url": paper_url,
+            "id": article_id(url),
+            "title": paper["title"],
+            "url": url,
             "source": "papers",
             "category": "Research Papers",
-            "timestamp": datetime.now(tz=timezone.utc).isoformat(),
-            "score": 0,
-            "raw_text": raw_text,
+            "timestamp": paper.get("submittedOnDailyAt") or entry["publishedAt"],
+            "score": paper.get("upvotes", 0),
+            "raw_text": paper.get("summary", ""),
         })
-
     return items
+
+
+async def scrape_huggingface_papers() -> list[dict]:
+    """Newest day with papers. Weekends and early mornings are empty, so look back a few days."""
+    async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
+        for days_ago in range(5):
+            day = (date.today() - timedelta(days=days_ago)).isoformat()
+            resp = await client.get(API_URL, params={"date": day, "limit": 100})
+            resp.raise_for_status()
+            if resp.json():
+                return parse_papers(resp.json())
+    return []

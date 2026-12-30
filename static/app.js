@@ -3,7 +3,7 @@
 const SOURCES = [
   { key: "all", label: "All Sources", icon: "explore" },
   { key: "hackernews", label: "HackerNews", icon: "code" },
-  { key: "reddit", label: "Reddit", icon: "forum" },
+  { key: "medium", label: "Medium", icon: "article" },
   { key: "tldr", label: "TLDR AI", icon: "newspaper" },
   { key: "papers", label: "HF Papers", icon: "science" },
 ];
@@ -155,11 +155,11 @@ function articleCard(item) {
         </span>
       </div>
       <h2 class="text-xl font-bold leading-tight text-orange-950 group-hover:text-sunset-orange transition-colors">
-        <a href="${safeUrl(item.url)}" target="_blank" rel="noopener">${escHtml(item.title)}</a>
+        <a href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">${escHtml(item.title)}</a>
       </h2>
       ${item.summary ? `<p class="text-sm text-orange-900/70 leading-relaxed line-clamp-4">${escHtml(item.summary)}</p>` : ""}
       <div class="mt-2 pt-5 border-t border-orange-50 flex items-center justify-between">
-        <a class="text-sm font-extrabold text-sunset-orange flex items-center gap-2 group/link" href="${safeUrl(item.url)}" target="_blank" rel="noopener">
+        <a class="text-sm font-extrabold text-sunset-orange flex items-center gap-2 group/link" href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">
           Read Story
           <span class="material-symbols-outlined text-lg group-hover/link:translate-x-1 transition-transform">arrow_right_alt</span>
         </a>

@@ -6,7 +6,7 @@ litellm.telemetry = False
 
 async def acomplete(prompt: str, model: str, api_base: str = None, timeout: float = 60) -> str:
     """Run a single-prompt completion via LiteLLM. Provider is encoded in `model`
-    (e.g. "ollama/qwen3:30b-a3b", "anthropic/claude-sonnet-4-6", "openai/gpt-4.1"),
+    (e.g. "ollama/qwen3:30b-a3b", "anthropic/claude-sonnet-4-6", "openai/gpt-6-luna"),
     making callers model-agnostic.
 
     `api_base` is only relevant for self-hosted providers like Ollama; pass None

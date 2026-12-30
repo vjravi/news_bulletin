@@ -1,6 +1,6 @@
 # News Summarizer — Oasis Reader
 
-Aggregates AI/ML news from HackerNews, Reddit (r/LocalLLaMA), TLDR AI, and HuggingFace Papers, summarizes each item with a local LLM, and serves a personalized reading bulletin via FastAPI.
+Aggregates AI/ML news from HackerNews, Medium publications, TLDR AI, and HuggingFace Papers, summarizes each item with a local LLM, and serves a personalized reading bulletin via FastAPI.
 
 **Pipeline:** scrape (parallel) → summarize via an LLM → store JSON → refresh user profile → score items by relevance
 
@@ -88,16 +88,15 @@ sources:
   hackernews:
     enabled: true
     max_items: 20
-  reddit:
+  medium:
     enabled: true
-    subreddits:
-      - "LocalLLaMA"
-    max_items: 15
+    publications:          # medium.com/feed/<name>
+      - "google-cloud"
+    max_items: 20
   tldr:
     enabled: true
   papers:
     enabled: true
-    filter: "date"         # date | week | month
 
 storage:
   data_dir: "./data"
@@ -122,11 +121,11 @@ The summarizer and recommender call the LLM through [LiteLLM](https://docs.litel
 |---|---|---|---|
 | **Ollama** (local, default) | `ollama/qwen3:30b-a3b` | `http://localhost:11434` | none |
 | **Anthropic Claude** | `anthropic/claude-opus-4-8` | _(omit / leave unused)_ | `ANTHROPIC_API_KEY` env var |
-| **OpenAI** | `openai/gpt-4.1` | _(omit / leave unused)_ | `OPENAI_API_KEY` env var |
+| **OpenAI** | `openai/gpt-6-luna` | _(omit / leave unused)_ | `OPENAI_API_KEY` env var |
 
 To use a cloud provider:
 
-1. Set `llm.model` to the provider-prefixed model string (e.g. `anthropic/claude-opus-4-8` or `openai/gpt-4.1`). For Claude, see the [model list](https://docs.anthropic.com/en/docs/about-claude/models) — e.g. `claude-opus-4-8`, `claude-sonnet-4-6`, `claude-haiku-4-5`.
+1. Set `llm.model` to the provider-prefixed model string (e.g. `anthropic/claude-opus-4-8` or `openai/gpt-6-luna`). For Claude, see the [model list](https://docs.anthropic.com/en/docs/about-claude/models) — e.g. `claude-opus-4-8`, `claude-sonnet-4-6`, `claude-haiku-4-5`.
 2. Export the matching API key before starting the server:
 
    ```bash
@@ -200,7 +199,8 @@ src/
   storage.py        # JSON bulletin storage
   scrapers/
     hackernews.py
-    reddit.py
+    medium.py
+    ids.py          # stable article IDs
     tldr.py
     papers.py
 static/
