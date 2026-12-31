@@ -1,10 +1,43 @@
+from html import unescape
+
 import httpx
 from bs4 import BeautifulSoup
 from datetime import date, datetime, timezone
 
+from src.scrapers.ids import article_id, clean_url
+
 
 TLDR_ARCHIVE = "https://tldr.tech/ai/archives"
 HEADERS = {"User-Agent": "news-summarizer/1.0"}
+
+
+def parse_newsletter(html: str, newsletter_url: str) -> list[dict]:
+    items = []
+    # Each story is an <article>: a linked headline, then the blurb in div.newsletter-html
+    for article in BeautifulSoup(html, "html.parser").find_all("article"):
+        h3 = article.find(["h3", "h2"])
+        if not h3:
+            continue
+        title = h3.get_text(strip=True)
+        if "(Sponsor)" in title:
+            continue
+        link_tag = article.find("a", href=True)
+        # Links arrive double-escaped (&amp;amp;), so unescape once more after parsing
+        url = clean_url(unescape(link_tag["href"])) if link_tag else newsletter_url
+        blurb_tag = article.find("div", class_="newsletter-html")
+
+        items.append({
+            # Without its own link the story shares the newsletter URL, so add the title
+            "id": article_id(url) if link_tag else article_id(f"{url}/{title}"),
+            "title": title,
+            "url": url,
+            "source": "tldr",
+            "category": "AI Newsletter",
+            "timestamp": datetime.now(tz=timezone.utc).isoformat(),
+            "score": 0,
+            "raw_text": blurb_tag.get_text(" ", strip=True) if blurb_tag else "",
+        })
+    return items
 
 
 async def scrape_tldr() -> list[dict]:
@@ -32,33 +65,11 @@ async def scrape_tldr() -> list[dict]:
                     break
 
         if not newsletter_url:
-            return []
+            raise RuntimeError("no newsletter found in the archive")
 
         resp2 = await client.get(newsletter_url)
         resp2.raise_for_status()
-        soup2 = BeautifulSoup(resp2.text, "html.parser")
-
-        items = []
-        # TLDR articles are typically in article/section elements with a headline + blurb
-        for article in soup2.find_all("article"):
-            h3 = article.find(["h3", "h2"])
-            if not h3:
-                continue
-            title = h3.get_text(strip=True)
-            link_tag = article.find("a", href=True)
-            url = link_tag["href"] if link_tag else newsletter_url
-            blurb_tag = article.find("p")
-            raw_text = blurb_tag.get_text(strip=True) if blurb_tag else title
-
-            items.append({
-                "id": f"tldr_{abs(hash(title)) % 10**8}",
-                "title": title,
-                "url": url,
-                "source": "tldr",
-                "category": "AI Newsletter",
-                "timestamp": datetime.now(tz=timezone.utc).isoformat(),
-                "score": 0,
-                "raw_text": raw_text,
-            })
-
+        items = parse_newsletter(resp2.text, newsletter_url)
+        if not items:
+            raise RuntimeError(f"no stories found in {newsletter_url}")
         return items

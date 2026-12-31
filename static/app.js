@@ -3,14 +3,17 @@
 const SOURCES = [
   { key: "all", label: "All Sources", icon: "explore" },
   { key: "hackernews", label: "HackerNews", icon: "code" },
-  { key: "reddit", label: "Reddit", icon: "forum" },
+  { key: "medium", label: "Medium", icon: "article" },
   { key: "tldr", label: "TLDR AI", icon: "newspaper" },
   { key: "papers", label: "HF Papers", icon: "science" },
 ];
 
 let state = {
   bulletin: null,
-  preferences: {},
+  votes: {}, // article id -> 1 or -1
+  saved: new Set(), // article ids in the reading list
+  readingList: false, // showing the reading list instead of an edition
+  today: null, // the server's date: editions follow its time zone, not the browser's
   availableDates: [],
   currentDate: null,
   activeSource: "all",
@@ -23,15 +26,11 @@ let state = {
 async function init() {
   const initialDate = document.body.dataset.initialDate || null;
 
-  const [datesRes, prefsRes] = await Promise.all([
-    fetch("/api/bulletins/dates"),
-    fetch("/api/preferences"),
-  ]);
+  const datesRes = await api("/api/bulletins/dates");
   const datesData = await datesRes.json();
-  const prefsData = await prefsRes.json();
 
   state.availableDates = datesData.dates || [];
-  state.preferences = prefsData.votes || {};
+  state.today = datesData.today;
 
   // Pick the date to show
   const target = initialDate && state.availableDates.includes(initialDate)
@@ -47,7 +46,8 @@ async function init() {
   wireFilterButtons();
   wireSearch();
   wireRefreshButton();
-  loadModels();
+  wireReadingList();
+  showStaleNotice();
 
   if (target) {
     await loadBulletin(target);
@@ -56,19 +56,63 @@ async function init() {
   }
 }
 
+// Signed out, or no longer invited: go to the sign-in page
+async function api(url, options) {
+  const res = await fetch(url, options);
+  if (res.status === 401) window.location.href = "/";
+  return res;
+}
+
 // ── Data loading ─────────────────────────────────────────────────────────────
 
 async function loadBulletin(date) {
   state.currentDate = date;
   updateCalendarSelection();
 
-  const res = await fetch(`/api/bulletins/${date}`);
+  const res = await api(`/api/bulletins/${date}`);
+  setReadingList(false);
   if (!res.ok) {
     renderEmpty(`No bulletin for ${date}.`);
     return;
   }
-  state.bulletin = await res.json();
+  setBulletin(await res.json());
+}
+
+async function loadReadingList() {
+  const res = await api("/api/saved");
+  if (!res.ok) return;
+  setReadingList(true);
+  setBulletin({ items: (await res.json()).items, not_shown: [] });
+}
+
+function setBulletin(bulletin) {
+  state.bulletin = bulletin;
+  state.votes = {};
+  state.saved = new Set();
+  for (const it of [...bulletin.items, ...bulletin.not_shown]) {
+    if (it.vote) state.votes[it.id] = it.vote;
+    if (it.saved) state.saved.add(it.id);
+  }
   renderBulletin();
+}
+
+function setReadingList(on) {
+  state.readingList = on;
+  const btn = document.getElementById("reading-list-btn");
+  btn.classList.toggle("bg-orange-950", on);
+  btn.classList.toggle("text-white", on);
+  btn.classList.toggle("bg-white", !on);
+  btn.classList.toggle("text-orange-600", !on);
+  btn.classList.toggle("hover:bg-orange-50", !on);
+}
+
+// The daily run may have failed, or GitHub may have switched the schedule off
+function showStaleNotice() {
+  const newest = state.availableDates[0];
+  const stale = newest && new Date(state.today) - new Date(newest) > 24 * 3600 * 1000;
+  const notice = document.getElementById("stale-notice");
+  notice.classList.toggle("hidden", !stale);
+  if (stale) notice.textContent = `The newest edition is from ${newest}. Refresh to build today's.`;
 }
 
 // ── Rendering ─────────────────────────────────────────────────────────────────
@@ -77,12 +121,12 @@ function renderBulletin() {
   const { bulletin } = state;
 
   document.getElementById("bulletin-date-label").textContent =
-    `Sand Edition — ${bulletin.date}`;
+    state.readingList ? "Reading list" : `Sand Edition — ${bulletin.date}`;
 
   const meta = document.getElementById("bulletin-meta");
-  meta.innerHTML = `
+  meta.innerHTML = state.readingList ? "" : `
     <p class="font-semibold uppercase tracking-wider">Generated</p>
-    <p>${bulletin.generated_at ? bulletin.generated_at.replace("T", " ").slice(0, 16) : "—"}</p>
+    <p>${bulletin.generated_at ? new Date(bulletin.generated_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"}</p>
     <p>${bulletin.items.length} articles</p>
   `;
 
@@ -90,23 +134,24 @@ function renderBulletin() {
 }
 
 function renderArticles() {
-  const { bulletin, activeSource, activeFilter, preferences } = state;
+  const { bulletin, activeSource, activeFilter } = state;
   if (!bulletin) return;
 
   let items = [...bulletin.items];
+  renderNotShown();
 
   // Apply source filter
   if (activeSource !== "all") {
     items = items.filter(it => it.source === activeSource);
   }
 
-  // Apply sort (items from API are already sorted by recommendation_score)
+  // Apply sort (items from the API are already ranked)
   if (activeFilter === "newest") {
-    items.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    items.sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
   } else if (activeFilter === "top") {
-    items.sort((a, b) => (b.score || 0) - (a.score || 0));
+    items.sort((a, b) => b.popularity - a.popularity);
   }
-  // "recommended" keeps server order (score desc, then timestamp desc)
+  // "recommended" keeps the server's order
 
   const grid = document.getElementById("articles-grid");
 
@@ -114,7 +159,7 @@ function renderArticles() {
     grid.innerHTML = `
       <div class="col-span-3 text-center py-24 text-orange-300">
         <span class="material-symbols-outlined text-6xl block mb-4">hourglass_empty</span>
-        <p class="text-lg font-semibold">No articles for this filter.</p>
+        <p class="text-lg font-semibold">${state.readingList && !bulletin.items.length ? "Your reading list is empty. Tap the bookmark on an article to add it." : "No articles for this filter."}</p>
       </div>`;
     document.getElementById("articles-count").textContent = "";
     return;
@@ -122,66 +167,114 @@ function renderArticles() {
 
   grid.innerHTML = items.map(item => articleCard(item)).join("");
   document.getElementById("articles-count").textContent =
-    `${items.length} articles • ${bulletin.date}`;
+    `${items.length} articles • ${state.readingList ? "Reading list" : bulletin.date}`;
 
-  // Wire vote buttons
-  grid.querySelectorAll(".vote-btn").forEach(btn => {
-    btn.addEventListener("click", () => handleVote(btn));
-  });
-
-  applyVoteStates();
+  wireCardButtons(grid);
 }
 
 function articleCard(item) {
   const safeUrl = (url) => (url && (url.startsWith("http://") || url.startsWith("https://"))) ? url : "#";
-  const score = item.recommendation_score != null ? item.recommendation_score : null;
-  const reason = item.recommendation_reason || "";
+  const label = (item.topics || [])[0] || item.source;
+  const badge = item.stage === "headline_only" ? "Headline only"
+    : ["overstated", "misleading"].includes(item.headline_verdict) ? `${item.headline_verdict} headline` : "";
 
   return `
   <article class="article-card break-inside-avoid mb-8 bg-white border border-orange-100/50 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-orange-900/5 transition-all group flex flex-col"
            data-source="${escHtml(item.source)}"
-           data-timestamp="${escHtml(item.timestamp)}"
-           data-score="${item.score || 0}"
            data-id="${escHtml(item.id)}">
     <div class="p-6 flex flex-col gap-4">
       <div class="flex items-center justify-between">
-        <span class="inline-block bg-orange-950/80 px-3 py-1 rounded-lg text-[10px] font-black text-white uppercase tracking-[0.15em]">${escHtml(item.category)}</span>
-        ${score != null ? `<span class="text-[10px] font-bold text-orange-300 uppercase tracking-wider" title="${escHtml(reason)}">★ ${score}</span>` : ""}
+        <span class="inline-block bg-orange-950/80 px-3 py-1 rounded-lg text-[10px] font-black text-white uppercase tracking-[0.15em]">${escHtml(label.replaceAll("-", " "))}</span>
+        ${badge ? `<span class="text-[10px] font-bold ${item.stage === "headline_only" ? "text-orange-400" : "text-red-500"} uppercase tracking-wider">${escHtml(badge)}</span>` : ""}
       </div>
       <div class="flex items-center gap-2">
         <span class="text-[11px] font-bold text-orange-400 uppercase tracking-wider">
-          ${escHtml(item.timestamp.slice(0, 10))} • ${escHtml(item.source)}
-          ${item.score ? ` • ▲ ${item.score}` : ""}
+          ${escHtml(item.published_at.slice(0, 10))} • ${escHtml(item.source)}
+          ${item.popularity ? ` • ▲ ${item.popularity}` : ""}
         </span>
       </div>
       <h2 class="text-xl font-bold leading-tight text-orange-950 group-hover:text-sunset-orange transition-colors">
-        <a href="${safeUrl(item.url)}" target="_blank" rel="noopener">${escHtml(item.title)}</a>
+        <a href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">${escHtml(item.title)}</a>
       </h2>
+      ${item.headline_note ? `<p class="text-sm font-semibold text-red-700/80 leading-relaxed">What it actually says: ${escHtml(item.headline_note)}</p>` : ""}
       ${item.summary ? `<p class="text-sm text-orange-900/70 leading-relaxed line-clamp-4">${escHtml(item.summary)}</p>` : ""}
       <div class="mt-2 pt-5 border-t border-orange-50 flex items-center justify-between">
-        <a class="text-sm font-extrabold text-sunset-orange flex items-center gap-2 group/link" href="${safeUrl(item.url)}" target="_blank" rel="noopener">
+        <a class="text-sm font-extrabold text-sunset-orange flex items-center gap-2 group/link" href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">
           Read Story
           <span class="material-symbols-outlined text-lg group-hover/link:translate-x-1 transition-transform">arrow_right_alt</span>
         </a>
         <div class="flex gap-1">
-          <button class="vote-btn" data-id="${escHtml(item.id)}" data-vote="like" title="Like">👍</button>
-          <button class="vote-btn" data-id="${escHtml(item.id)}" data-vote="dislike" title="Dislike">👎</button>
+          <button class="save-btn" data-id="${escHtml(item.id)}" title="Reading list"><span class="material-symbols-outlined align-middle">bookmark</span></button>
+          <button class="vote-btn" data-id="${escHtml(item.id)}" data-vote="1" title="Like">👍</button>
+          <button class="vote-btn" data-id="${escHtml(item.id)}" data-vote="-1" title="Dislike">👎</button>
         </div>
       </div>
     </div>
   </article>`;
 }
 
+function wireCardButtons(root) {
+  root.querySelectorAll(".vote-btn").forEach(btn => btn.addEventListener("click", () => handleVote(btn)));
+  root.querySelectorAll(".save-btn").forEach(btn => btn.addEventListener("click", () => handleSave(btn)));
+  applyVoteStates();
+  applySavedStates();
+}
+
+function applySavedStates() {
+  document.querySelectorAll(".save-btn").forEach(btn => {
+    btn.classList.toggle("saved", state.saved.has(btn.dataset.id));
+  });
+}
+
 function applyVoteStates() {
   document.querySelectorAll(".vote-btn").forEach(btn => {
-    const id = btn.dataset.id;
-    const vote = btn.dataset.vote;
-    const currentVote = state.preferences[id];
+    const vote = Number(btn.dataset.vote);
     btn.classList.remove("liked", "disliked");
-    if (currentVote === vote) {
-      btn.classList.add(vote === "like" ? "liked" : "disliked");
+    if (state.votes[btn.dataset.id] === vote) {
+      btn.classList.add(vote === 1 ? "liked" : "disliked");
     }
   });
+}
+
+function renderNotShown() {
+  const items = state.bulletin.not_shown
+    .filter(it => state.activeSource === "all" || it.source === state.activeSource);
+  document.getElementById("not-shown").classList.toggle("hidden", !items.length);
+  document.getElementById("not-shown-title").textContent = `Not shown (${items.length})`;
+
+  const group = (title, list) => !list.length ? "" : `
+    <div>
+      <h3 class="text-[11px] font-black uppercase tracking-[0.2em] text-orange-400 mb-2">${title} (${list.length})</h3>
+      <ul class="space-y-1">
+        ${list.map(it => `<li><button class="open-article text-left text-sm text-orange-900/80 hover:text-sunset-orange" data-id="${escHtml(it.id)}">${escHtml(it.title)} <span class="text-orange-300">• ${escHtml(it.source)}</span></button></li>`).join("")}
+      </ul>
+    </div>`;
+  const list = document.getElementById("not-shown-list");
+  list.innerHTML = group("Outside your top list", items.filter(it => it.stage !== "skipped"))
+    + group("Skipped by headline", items.filter(it => it.stage === "skipped"));
+  list.querySelectorAll(".open-article").forEach(btn => {
+    btn.addEventListener("click", () => openArticle(btn));
+  });
+}
+
+// Replace a "Not shown" title with its full card. Skipped headlines are read on the spot.
+async function openArticle(btn) {
+  let item = state.bulletin.not_shown.find(it => it.id === btn.dataset.id);
+  if (item.stage === "skipped") {
+    btn.disabled = true;
+    btn.classList.add("animate-pulse");
+    const res = await api(`/api/articles/${encodeURIComponent(item.id)}/read`, { method: "POST" }).catch(() => null);
+    btn.disabled = false;
+    btn.classList.remove("animate-pulse");
+    if (!res?.ok) {
+      alert("This article could not be read. Please try again.");
+      return;
+    }
+    Object.assign(item, await res.json());
+  }
+  const li = btn.parentElement;
+  li.innerHTML = articleCard(item);
+  wireCardButtons(li);
 }
 
 function renderEmpty(msg) {
@@ -197,36 +290,52 @@ function renderEmpty(msg) {
 
 async function handleVote(btn) {
   const id = btn.dataset.id;
-  const vote = btn.dataset.vote;
-  const currentVote = state.preferences[id];
+  const vote = Number(btn.dataset.vote);
+  const prev = state.votes[id];
 
-  // Optimistic update
-  const prev = state.preferences[id];
-  if (currentVote === vote) {
-    delete state.preferences[id];
-  } else {
-    state.preferences[id] = vote;
-  }
+  // Optimistic update; the same button again removes the vote
+  if (prev === vote) delete state.votes[id];
+  else state.votes[id] = vote;
   applyVoteStates();
 
   try {
-    if (currentVote === vote) {
-      const res = await fetch(`/api/preferences/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
-    } else {
-      const res = await fetch("/api/preferences", {
+    const res = prev === vote
+      ? await api(`/api/votes/${encodeURIComponent(id)}`, { method: "DELETE" })
+      : await api("/api/votes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item_id: id, vote }),
+        body: JSON.stringify({ article_id: id, value: vote }),
       });
-      if (!res.ok) throw new Error();
-    }
+    if (!res.ok) throw new Error();
   } catch {
     // Revert
-    if (prev === undefined) delete state.preferences[id];
-    else state.preferences[id] = prev;
+    if (prev === undefined) delete state.votes[id];
+    else state.votes[id] = prev;
     applyVoteStates();
   }
+}
+
+// ── Reading list ──────────────────────────────────────────────────────────────
+
+async function handleSave(btn) {
+  const id = btn.dataset.id;
+  const wasSaved = state.saved.has(id);
+  const set = (saved) => {
+    if (saved) state.saved.add(id);
+    else state.saved.delete(id);
+    applySavedStates();
+  };
+  set(!wasSaved); // optimistic
+  const res = await api(`/api/saved/${encodeURIComponent(id)}`, { method: wasSaved ? "DELETE" : "PUT" }).catch(() => null);
+  if (!res?.ok) set(wasSaved);
+}
+
+function wireReadingList() {
+  document.getElementById("reading-list-btn").addEventListener("click", () => {
+    if (!state.readingList) loadReadingList();
+    else if (state.currentDate) loadBulletin(state.currentDate);
+    else window.location.href = "/";
+  });
 }
 
 // ── Calendar ──────────────────────────────────────────────────────────────────
@@ -237,7 +346,7 @@ function renderCalendar() {
 
   const { year, month } = state.calendarMonth;
   const available = new Set(state.availableDates);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = state.today;
 
   // Month navigation header
   const monthName = new Date(year, month, 1).toLocaleString("default", { month: "long", year: "numeric" });
@@ -392,21 +501,7 @@ function renderSkeletonCards(n = 6) {
         </div>
       </div>
     </article>`).join("");
-  document.getElementById("articles-count").textContent = "Scraping and ranking…";
-}
-
-async function loadModels() {
-  const sel = document.getElementById("model-select");
-  if (!sel) return;
-  try {
-    const res = await fetch("/api/models");
-    const { models, current } = await res.json();
-    sel.innerHTML = (models || []).map(m =>
-      `<option value="${escHtml(m)}" ${m === current ? "selected" : ""}>${escHtml(m)}</option>`
-    ).join("");
-  } catch {
-    // Leave dropdown empty on failure; refresh will fall back to config default.
-  }
+  document.getElementById("articles-count").textContent = "Collecting and reading…";
 }
 
 function wireRefreshButton() {
@@ -415,32 +510,31 @@ function wireRefreshButton() {
     const icon = btn.querySelector("span.material-symbols-outlined");
 
     // Check if already running before posting
-    const statusRes = await fetch("/api/status");
-    const { running } = await statusRes.json();
+    const statusRes = await api("/api/status");
+    const { running, finished_at: lastFinished } = await statusRes.json();
     if (running) {
       // Pipeline is already running — show skeletons and wait for it
       renderSkeletonCards();
       icon.textContent = "hourglass_empty";
       btn.disabled = true;
-      pollUntilDone(btn, icon);
+      pollUntilDone(btn, icon, lastFinished);
       return;
     }
 
-    const model = document.getElementById("model-select")?.value || null;
-    const res = await fetch("/api/refresh", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model }),
-    });
+    const res = await api("/api/refresh", { method: "POST" });
     if (!res.ok) {
       alert("Failed to start refresh.");
+      return;
+    }
+    if (!(await res.json()).started) {
+      alert("Today's edition is already complete.");
       return;
     }
 
     renderSkeletonCards();
     icon.textContent = "hourglass_empty";
     btn.disabled = true;
-    pollUntilDone(btn, icon);
+    pollUntilDone(btn, icon, lastFinished);
   });
 }
 
@@ -455,7 +549,7 @@ function showProgressBar() {
         <div id="summarize-progress-fill" class="h-1 bg-sunset-orange transition-all duration-500" style="width:0%"></div>
       </div>
       <div id="summarize-progress-label" class="text-center text-xs text-orange-400 py-1 bg-white/80 backdrop-blur">
-        Summarizing…
+        Collecting headlines…
       </div>`;
     document.body.appendChild(bar);
   }
@@ -466,9 +560,8 @@ function hideProgressBar() {
   document.getElementById("summarize-progress")?.remove();
 }
 
-async function pollUntilDone(btn, icon) {
-  // Wait briefly so the lock has time to be acquired
-  await new Promise(r => setTimeout(r, 1000));
+async function pollUntilDone(btn, icon, lastFinished) {
+  const started = Date.now();
 
   const bar = showProgressBar();
   const fill = bar.querySelector("#summarize-progress-fill");
@@ -477,20 +570,17 @@ async function pollUntilDone(btn, icon) {
   while (true) {
     await new Promise(r => setTimeout(r, 2000));
     try {
-      const [statusRes, progressRes] = await Promise.all([
-        fetch("/api/status"),
-        fetch("/api/progress"),
-      ]);
-      const { running } = await statusRes.json();
-      const { done, total } = await progressRes.json();
+      const statusRes = await api("/api/status");
+      const { running, done, total, finished_at } = await statusRes.json();
 
       if (total > 0) {
         const pct = Math.round((done / total) * 100);
         fill.style.width = `${pct}%`;
-        label.textContent = `Summarizing ${done} / ${total} articles…`;
+        label.textContent = `Reading ${done} / ${total} articles…`;
       }
 
-      if (!running) break;
+      // The job needs a moment to start, so "not running" alone does not mean finished
+      if (!running && (finished_at !== lastFinished || Date.now() - started > 120000)) break;
     } catch {
       // Network hiccup — keep polling
     }
@@ -502,10 +592,11 @@ async function pollUntilDone(btn, icon) {
   hideProgressBar();
 
   // Pipeline done — reload today's bulletin
-  const today = new Date().toISOString().slice(0, 10);
-  const datesRes = await fetch("/api/bulletins/dates");
-  const { dates } = await datesRes.json();
+  const datesRes = await api("/api/bulletins/dates");
+  const { dates, today } = await datesRes.json();
   state.availableDates = dates;
+  state.today = today;
+  showStaleNotice();
   renderCalendar();
 
   const dateToLoad = dates.includes(today) ? today : dates[0];

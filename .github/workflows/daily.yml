@@ -1,0 +1,25 @@
+name: Daily edition
+
+on:
+  schedule:
+    - cron: "5 3 * * *"
+      timezone: "Europe/Berlin"
+    - cron: "5 4 * * *" # finishes what the first run could not; otherwise does nothing
+      timezone: "Europe/Berlin"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+jobs:
+  start:
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      # Only starts the Cloud Run job. --wait makes this fail visibly if the edition is incomplete
+      - run: gcloud run jobs execute oasis-daily --region "${{ vars.GCP_REGION }}" --wait
