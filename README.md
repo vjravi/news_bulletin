@@ -8,7 +8,7 @@ Collects AI and tech news from Hacker News, Medium publications, TLDR AI and Hug
 
 The design and the planned next phases are in [`docs/redesign.md`](docs/redesign.md).
 
-> **There is no login yet.** Run it on your own computer only. Anyone who can reach the server can use it and spend your OpenAI credit.
+Only invited Google accounts can sign in. Each person has their own votes and reading list. To put it online, see [`docs/deploy.md`](docs/deploy.md).
 
 ---
 
@@ -27,9 +27,13 @@ Needs Python 3.11 or newer, a Supabase project and an OpenAI API key.
    ```
    DATABASE_URL=postgresql://postgres.<project>:<password>@<region>.pooler.supabase.com:6543/postgres
    OPENAI_API_KEY=sk-...
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   SESSION_SECRET=<output of: openssl rand -hex 32>
+   ALLOWED_EMAILS=first@example.com,second@example.com
    ```
 
-   Use Supabase's **transaction pooler** string. Variables already set in your shell win over this file.
+   Use Supabase's **transaction pooler** string. For the Google values, create a web client as described in step 2 of [`docs/deploy.md`](docs/deploy.md). Variables already set in your shell win over this file.
 
 3. Create the tables. This is safe to repeat.
 
@@ -51,7 +55,7 @@ Click **Refresh**, or run:
 python -m src.pipeline
 ```
 
-- Nothing runs automatically until the daily trigger arrives in phase 3.
+- Once deployed, GitHub starts this daily at 03:05 and 04:05 (Berlin time).
 - A finished day is left alone. A run that was interrupted, or in which a source failed, continues where it stopped.
 - Only one run can work on a day. If one is killed, the next can start once its 25-minute claim has expired.
 - The command exits with code 1 if the edition is still incomplete.
@@ -73,7 +77,7 @@ Likes and dislikes are saved, but **do not change the order yet** (phase 4). For
 
 ```bash
 docker build -t oasis-reader .
-docker run --rm -p 127.0.0.1:8010:8010 --env-file .env.local oasis-reader
+docker run --rm -p 127.0.0.1:8000:8010 --env-file .env.local oasis-reader
 ```
 
 ## Tests
@@ -93,6 +97,8 @@ schema.sql            # database tables
 config.yaml
 src/
   api.py              # FastAPI routes
+  auth.py             # Google login and the list of invited accounts
+  job.py              # starts the pipeline, here or as a Cloud Run job
   pipeline.py         # builds the daily edition
   enrich.py           # the two model stages
   fetch_article.py    # safe page fetching and text extraction

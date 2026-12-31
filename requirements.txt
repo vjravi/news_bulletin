@@ -1,4 +1,6 @@
 openai>=3
+authlib>=1.3
+itsdangerous
 psycopg[binary,pool]>=3.2
 trafilatura>=2
 python-dotenv

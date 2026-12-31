@@ -33,6 +33,12 @@ create table if not exists votes (
   voted_at timestamptz not null default now(),
   primary key (user_id, article_id));
 
+create table if not exists saved (
+  user_id bigint not null references users,
+  article_id text not null references articles,
+  saved_at timestamptz not null default now(),
+  primary key (user_id, article_id));
+
 create table if not exists runs (
   day date primary key,
   lease_until timestamptz not null,
@@ -44,5 +50,6 @@ create table if not exists runs (
 alter table users enable row level security;
 alter table articles enable row level security;
 alter table votes enable row level security;
+alter table saved enable row level security;
 alter table runs enable row level security;
-revoke all on users, articles, votes, runs from anon, authenticated;
+revoke all on users, articles, votes, saved, runs from anon, authenticated;

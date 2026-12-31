@@ -52,6 +52,9 @@
   .vote-btn { @apply p-1 rounded-lg transition-all; }
   .vote-btn.liked { @apply bg-green-100 text-green-600; }
   .vote-btn.disliked { @apply bg-red-100 text-red-500; }
+  .save-btn { @apply p-1 rounded-lg transition-all text-orange-300 hover:text-orange-600 hover:bg-orange-50; }
+  .save-btn.saved { @apply text-orange-950; }
+  .save-btn.saved .material-symbols-outlined { font-variation-settings: 'FILL' 1; }
   .vote-btn:not(.liked):not(.disliked) { @apply text-orange-300 hover:text-orange-600 hover:bg-orange-50; }
 </style>
 </head>
@@ -60,13 +63,13 @@
 
 <!-- Header -->
 <header class="sticky top-0 z-50 w-full border-b border-orange-100 bg-white/70 backdrop-blur-xl">
-  <div class="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between">
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between">
     <div class="flex items-center gap-6">
       <div class="flex items-center gap-3">
         <div class="bg-gradient-to-br from-sunset-orange to-sunset-rose p-2 rounded-xl text-white shadow-lg shadow-orange-200">
           <span class="material-symbols-outlined block text-xl">landscape</span>
         </div>
-        <div>
+        <div class="hidden sm:block">
           <h1 class="text-lg font-extrabold leading-tight text-orange-950 tracking-tight">News Bulletin</h1>
           <p id="bulletin-date-label" class="text-[10px] uppercase tracking-widest text-orange-500 font-bold">Sand Edition</p>
         </div>
@@ -77,7 +80,7 @@
         <span class="text-xs font-semibold uppercase tracking-wider text-orange-900">Oasis Reader</span>
       </div>
     </div>
-    <div class="flex items-center gap-4 flex-1 justify-end max-w-xl">
+    <div class="flex items-center gap-2 sm:gap-4 flex-1 justify-end max-w-xl ml-3">
       <div class="relative w-full max-w-xs group">
         <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-orange-400 group-focus-within:text-sunset-orange transition-colors">search</span>
         <input id="search-input" class="w-full bg-orange-50/50 border-orange-100 border rounded-xl pl-10 pr-4 h-10 text-sm focus:ring-2 focus:ring-sunset-orange/20 focus:border-sunset-orange transition-all placeholder:text-orange-300" placeholder="Sift through the sands..." type="text"/>
@@ -86,6 +89,14 @@
         <span class="material-symbols-outlined text-lg">refresh</span>
         <span class="hidden sm:inline">Refresh</span>
       </button>
+      <button id="reading-list-btn" title="Reading list" class="h-10 w-10 shrink-0 rounded-xl border border-orange-100 bg-white text-orange-600 hover:bg-orange-50 transition-colors">
+        <span class="material-symbols-outlined align-middle">bookmarks</span>
+      </button>
+      <form method="post" action="/logout" class="shrink-0">
+        <button title="Sign out" class="h-10 w-10 rounded-xl border border-orange-100 bg-white text-orange-600 hover:bg-orange-50 transition-colors">
+          <span class="material-symbols-outlined align-middle">logout</span>
+        </button>
+      </form>
     </div>
   </div>
 </header>
@@ -133,7 +144,9 @@
   </aside>
 
   <!-- Main content -->
-  <main class="flex-1 p-6 lg:p-10">
+  <main class="flex-1 min-w-0 p-6 lg:p-10">
+    <p id="stale-notice" class="hidden mb-6 rounded-xl bg-orange-100 px-4 py-3 text-sm font-semibold text-orange-900"></p>
+
     <!-- Filter buttons -->
     <div class="flex gap-3 mb-8 overflow-x-auto pb-4 scrollbar-hide">
       <button class="filter-btn px-6 py-2 rounded-full bg-orange-950 text-white text-xs font-bold uppercase tracking-widest shadow-lg shadow-orange-900/20 border-none shrink-0 active" data-filter="recommended">Recommended</button>

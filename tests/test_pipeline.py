@@ -2,10 +2,10 @@ import asyncio
 from datetime import timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 
 from src import api, pipeline
 from src.config import load_config
+from tests.conftest import signed_in
 
 CONFIG = load_config()
 TODAY = pipeline.edition_day(CONFIG)
@@ -131,7 +131,7 @@ def test_old_edition_still_opens_after_its_text_is_cleared(world):
     run()
     db._query("update articles set day = %(old)s where source = 'papers'", {"old": old})
     db.clear_old_text(TODAY - timedelta(days=30))
-    client = TestClient(api.app)
+    client = signed_in("anna@example.com")
     assert old.isoformat() in client.get("/api/bulletins/dates").json()["dates"]
     edition = client.get(f"/api/bulletins/{old}").json()
     assert edition["items"][0]["summary"] == "S"
@@ -141,7 +141,7 @@ def test_old_edition_still_opens_after_its_text_is_cleared(world):
 
 def test_page_shows_50_and_lists_the_rest(world):
     run()
-    client = TestClient(api.app)
+    client = signed_in("anna@example.com")
     edition = client.get(f"/api/bulletins/{TODAY}").json()
     assert (len(edition["items"]), len(edition["not_shown"])) == (50, 76)
     assert client.post("/api/refresh").json() == {"started": False}
@@ -151,22 +151,36 @@ def test_page_shows_50_and_lists_the_rest(world):
     assert (opened["stage"], opened["summary"]) == ("done", "S") and "raw_text" not in opened
 
 
-def test_votes_are_saved_changed_removed_and_private(world):
+def test_votes_and_reading_lists_are_saved_and_private(world):
     run()
-    db, client = world["db"], TestClient(api.app)
-    other = db._query("insert into users (google_sub, email) values ('b', 'b') returning id")[0]["id"]
+    anna, ben = signed_in("anna@example.com"), signed_in("ben@example.com")
 
-    def my_vote():
+    def seen(client):
         edition = client.get(f"/api/bulletins/{TODAY}").json()
-        return next(a["vote"] for a in edition["items"] + edition["not_shown"] if a["id"] == "tldr1")
+        a = next(a for a in edition["items"] + edition["not_shown"] if a["id"] == "tldr1")
+        return a["vote"], a["saved"]
 
-    db.set_vote(other, "tldr1", 1)
-    assert my_vote() is None
     for value in (1, -1):
-        assert client.post("/api/votes", json={"article_id": "tldr1", "value": value}).status_code == 200
-        assert my_vote() == value
-    client.delete("/api/votes/tldr1")
-    assert my_vote() is None
-    assert db._query("select user_id, value from votes") == [{"user_id": other, "value": 1}]
-    assert client.post("/api/votes", json={"article_id": "nope", "value": 1}).status_code == 404
-    assert client.post("/api/votes", json={"article_id": "tldr1", "value": 5}).status_code == 422
+        assert anna.post("/api/votes", json={"article_id": "tldr1", "value": value}).status_code == 200
+        assert seen(anna) == (value, False)
+    assert anna.put("/api/saved/tldr1").status_code == 200
+    assert (seen(anna), seen(ben)) == ((-1, True), (None, False))
+    assert ben.get("/api/saved").json() == {"items": []}
+
+    # Ben undoing the same things must not touch Anna's
+    ben.delete("/api/votes/tldr1")
+    ben.delete("/api/saved/tldr1")
+    assert seen(anna) == (-1, True)
+
+    # The list outlives the day; newest save first
+    world["db"]._query("update articles set day = day - 60 where id = 'tldr1'")
+    anna.put("/api/saved/tldr2")
+    assert [a["id"] for a in anna.get("/api/saved").json()["items"]] == ["tldr2", "tldr1"]
+
+    anna.delete("/api/votes/tldr1")
+    anna.delete("/api/saved/tldr1")
+    assert world["db"]._query("select * from votes") == []
+    assert [a["id"] for a in anna.get("/api/saved").json()["items"]] == ["tldr2"]
+    assert anna.post("/api/votes", json={"article_id": "nope", "value": 1}).status_code == 404
+    assert anna.put("/api/saved/nope").status_code == 404
+    assert anna.post("/api/votes", json={"article_id": "tldr1", "value": 5}).status_code == 422

@@ -91,6 +91,7 @@ def get_status(day: date) -> dict:
              coalesce((select status = 'running' and lease_until > now()
                        from runs where day = %(day)s), false) as running,
              (select status from runs where day = %(day)s) as status,
+             (select finished_at from runs where day = %(day)s) as finished_at,
              count(*) filter (where stage in ('done', 'headline_only')) as done,
              count(*) filter (where stage in ('shortlisted', 'done', 'headline_only')) as total
            from articles where day = %(day)s""",
@@ -183,19 +184,29 @@ def edition_dates() -> list[str]:
     return [r["day"].isoformat() for r in rows]
 
 
-ARTICLE_COLUMNS = """a.id, a.day, a.source, a.title, a.url, a.stage, a.headline_verdict, a.headline_note,
-    a.popularity, a.published_at, a.summary, a.topics, a.format, v.value as vote"""
+# An article as one user sees it
+ARTICLE_FOR_USER = """
+    select a.id, a.day, a.source, a.title, a.url, a.stage, a.headline_verdict, a.headline_note,
+           a.popularity, a.published_at, a.summary, a.topics, a.format,
+           v.value as vote, s.saved_at is not null as saved
+    from articles a
+    left join votes v on v.article_id = a.id and v.user_id = %(user)s
+    left join saved s on s.article_id = a.id and s.user_id = %(user)s"""
 
 
 def load_edition(day: date, user_id: int) -> tuple[list[dict], dict | None]:
     articles = _query(
-        f"""select {ARTICLE_COLUMNS} from articles a
-            left join votes v on v.article_id = a.id and v.user_id = %(user)s
-            where a.day = %(day)s and a.stage in ('skipped', 'done', 'headline_only')""",
+        f"{ARTICLE_FOR_USER} where a.day = %(day)s and a.stage in ('skipped', 'done', 'headline_only')",
         {"day": day, "user": user_id},
     )
     run = _query("select finished_at, status, sources from runs where day = %(day)s", {"day": day})
     return articles, run[0] if run else None
+
+
+def load_saved(user_id: int) -> list[dict]:
+    return _query(
+        f"{ARTICLE_FOR_USER} where s.saved_at is not null order by s.saved_at desc", {"user": user_id}
+    )
 
 
 def get_article(article_id: str) -> dict | None:
@@ -203,14 +214,13 @@ def get_article(article_id: str) -> dict | None:
     return rows[0] if rows else None
 
 
-# ── Votes ─────────────────────────────────────────────────────────────────────
+# ── Users, votes and reading lists ────────────────────────────────────────────
 
-@lru_cache
-def local_user_id() -> int:
-    """The only user until Google login arrives in phase 3."""
+def save_user(google_sub: str, email: str) -> int:
     return _query(
-        """insert into users (google_sub, email) values ('local', 'local')
-           on conflict (google_sub) do update set email = excluded.email returning id"""
+        """insert into users (google_sub, email) values (%(sub)s, %(email)s)
+           on conflict (google_sub) do update set email = excluded.email returning id""",
+        {"sub": google_sub, "email": email},
     )[0]["id"]
 
 
@@ -228,6 +238,23 @@ def set_vote(user_id: int, article_id: str, value: int) -> bool:
 def clear_vote(user_id: int, article_id: str):
     _query(
         "delete from votes where user_id = %(user)s and article_id = %(article)s",
+        {"user": user_id, "article": article_id},
+    )
+
+
+def save_for_later(user_id: int, article_id: str) -> bool:
+    """False if there is no such article."""
+    _query(
+        """insert into saved (user_id, article_id)
+           select %(user)s, id from articles where id = %(article)s on conflict do nothing""",
+        {"user": user_id, "article": article_id},
+    )
+    return get_article(article_id) is not None
+
+
+def remove_saved(user_id: int, article_id: str):
+    _query(
+        "delete from saved where user_id = %(user)s and article_id = %(article)s",
         {"user": user_id, "article": article_id},
     )
 
