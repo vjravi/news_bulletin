@@ -4,19 +4,26 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Oasis Reader</title>
+<link href="/static/themes.css" rel="stylesheet"/>
+<script>
+  // Before anything is drawn, so the page does not flash in another theme
+  document.documentElement.dataset.theme = localStorage.getItem("theme") || "sand";
+</script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script id="tailwind-config">
+  // "orange" and "white" are the theme's main and surface colours, see /static/themes.css
+  const themed = (name) => `rgb(var(--${name}) / <alpha-value>)`;
   tailwind.config = {
     theme: {
       extend: {
         colors: {
-          "sunset-orange": "#fb923c",
-          "sunset-rose": "#f43f5e",
-          "sand-light": "#fdf8f1",
-          "sand-sidebar": "#f8f0e3",
-          "desert-dusk": "#431407",
+          orange: Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(n => [n, themed(`c-${n}`)])),
+          white: themed("surface"),
+          "sunset-orange": themed("accent"),
+          "sunset-rose": themed("accent-2"),
+          "sand-sidebar": themed("sidebar"),
         },
         fontFamily: { "sans": ["'Plus Jakarta Sans'", "sans-serif"] },
         borderRadius: {"DEFAULT": "0.5rem", "lg": "0.75rem", "xl": "1rem", "full": "9999px"},
@@ -25,8 +32,7 @@
   }
 </script>
 <style type="text/tailwindcss">
-  :root { --real-sunset: linear-gradient(to bottom right, #ffffff, #fffaf5, #fff4e6); --dune-color: #f1e4d1; }
-  body { background: var(--real-sunset); background-attachment: fixed; }
+  body { background: var(--page); background-attachment: fixed; }
   .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
   .custom-scrollbar::-webkit-scrollbar { width: 4px; }
   .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
@@ -34,13 +40,13 @@
   .desert-watermark {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 80%; height: 80%;
-    background-image: radial-gradient(circle at 50% 30%, #fff7ed 0%, transparent 60%),
-                      radial-gradient(ellipse at 50% 100%, #fdf2e9 0%, transparent 70%);
+    background-image: radial-gradient(circle at 50% 30%, rgb(var(--c-50)) 0%, transparent 60%),
+                      radial-gradient(ellipse at 50% 100%, rgb(var(--c-50)) 0%, transparent 70%);
     z-index: -1; opacity: 0.6; pointer-events: none;
   }
-  .dune-svg { fill: #f5e6d3; }
-  .caravan-svg { fill: #7c2d12; opacity: 0.25; }
-  .bottom-banner { background: linear-gradient(to top, #f5e6d3 0%, transparent 100%); }
+  .dune-svg { fill: rgb(var(--hills)); }
+  .caravan-svg { fill: rgb(var(--c-900)); opacity: var(--caravan); }
+  .bottom-banner { background: linear-gradient(to top, rgb(var(--hills)) 0%, transparent 100%); }
   .hidden-item { display: none; }
 
   /* Calendar styles */
@@ -71,7 +77,7 @@
         </div>
         <div class="hidden sm:block">
           <h1 class="text-lg font-extrabold leading-tight text-orange-950 tracking-tight">Oasis Reader</h1>
-          <p id="bulletin-date-label" class="text-[10px] uppercase tracking-widest text-orange-500 font-bold">Sand Edition</p>
+          <p id="bulletin-date-label" class="text-[10px] uppercase tracking-widest text-orange-500 font-bold"></p>
         </div>
       </div>
     </div>
@@ -80,10 +86,19 @@
         <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-orange-400 group-focus-within:text-sunset-orange transition-colors">search</span>
         <input id="search-input" class="w-full bg-orange-50/50 border-orange-100 border rounded-xl pl-10 pr-4 h-10 text-sm focus:ring-2 focus:ring-sunset-orange/20 focus:border-sunset-orange transition-all placeholder:text-orange-300" placeholder="Sift through the sands..." type="text"/>
       </div>
-      <button id="refresh-btn" class="flex items-center gap-2 bg-orange-950 hover:bg-black text-white px-5 h-10 rounded-xl text-sm font-bold transition-all shadow-md shadow-orange-900/10 shrink-0">
+      <button id="refresh-btn" class="flex items-center gap-2 bg-orange-950 hover:opacity-90 text-white px-5 h-10 rounded-xl text-sm font-bold transition-all shadow-md shadow-orange-900/10 shrink-0">
         <span class="material-symbols-outlined text-lg">refresh</span>
         <span class="hidden sm:inline">Refresh</span>
       </button>
+      <label title="Colour theme" class="relative h-10 w-10 shrink-0 rounded-xl border border-orange-100 bg-white text-orange-600 hover:bg-orange-50 focus-within:ring-2 focus-within:ring-sunset-orange transition-colors flex items-center justify-center">
+        <span class="material-symbols-outlined">palette</span>
+        <select id="theme-select" aria-label="Colour theme" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="sand">Sand</option>
+          <option value="forest">Forest</option>
+        </select>
+      </label>
       <button id="reading-list-btn" title="Reading list" class="h-10 w-10 shrink-0 rounded-xl border border-orange-100 bg-white text-orange-600 hover:bg-orange-50 transition-colors">
         <span class="material-symbols-outlined align-middle">bookmarks</span>
       </button>
