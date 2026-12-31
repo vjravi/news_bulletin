@@ -148,8 +148,6 @@ function renderArticles() {
   // Apply sort (items from the API are already ranked)
   if (activeFilter === "newest") {
     items.sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
-  } else if (activeFilter === "top") {
-    items.sort((a, b) => b.popularity - a.popularity);
   }
   // "recommended" keeps the server's order
 
