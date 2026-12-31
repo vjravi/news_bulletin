@@ -47,6 +47,7 @@ async function init() {
   wireSearch();
   wireRefreshButton();
   wireReadingList();
+  wireThemes();
   showStaleNotice();
 
   if (target) {
@@ -121,7 +122,7 @@ function renderBulletin() {
   const { bulletin } = state;
 
   document.getElementById("bulletin-date-label").textContent =
-    state.readingList ? "Reading list" : `Sand Edition — ${bulletin.date}`;
+    state.readingList ? "Reading list" : `${themeName()} Edition — ${bulletin.date}`;
 
   const meta = document.getElementById("bulletin-meta");
   meta.innerHTML = state.readingList ? "" : `
@@ -196,7 +197,7 @@ function articleCard(item) {
       <h2 class="text-xl font-bold leading-tight text-orange-950 group-hover:text-sunset-orange transition-colors">
         <a href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">${escHtml(item.title)}</a>
       </h2>
-      ${item.headline_note ? `<p class="text-sm font-semibold text-red-700/80 leading-relaxed">What it actually says: ${escHtml(item.headline_note)}</p>` : ""}
+      ${item.headline_note ? `<p class="headline-note text-sm font-semibold text-red-700/80 leading-relaxed">What it actually says: ${escHtml(item.headline_note)}</p>` : ""}
       ${item.summary ? `<p class="text-sm text-orange-900/70 leading-relaxed line-clamp-4">${escHtml(item.summary)}</p>` : ""}
       <div class="mt-2 pt-5 border-t border-orange-50 flex items-center justify-between">
         <a class="text-sm font-extrabold text-sunset-orange flex items-center gap-2 group/link" href="${escHtml(safeUrl(item.url))}" target="_blank" rel="noopener">
@@ -335,6 +336,22 @@ function wireReadingList() {
     if (!state.readingList) loadReadingList();
     else if (state.currentDate) loadBulletin(state.currentDate);
     else window.location.href = "/";
+  });
+}
+
+// ── Colour themes ─────────────────────────────────────────────────────────────
+
+function themeName() {
+  return document.getElementById("theme-select").selectedOptions[0].text;
+}
+
+function wireThemes() {
+  const select = document.getElementById("theme-select");
+  select.value = document.documentElement.dataset.theme;
+  select.addEventListener("change", () => {
+    document.documentElement.dataset.theme = select.value;
+    localStorage.setItem("theme", select.value); // remembered in this browser only
+    if (state.bulletin) renderBulletin();
   });
 }
 

@@ -1,0 +1,96 @@
+/* One block per theme. --c-* is the main colour from palest to strongest; --surface is the card
+   background and also the text on strong buttons. Numbers are red, green and blue. */
+
+:root, [data-theme="sand"] {
+  color-scheme: light;
+  --c-50: 255 247 237;
+  --c-100: 255 237 213;
+  --c-200: 254 215 170;
+  --c-300: 253 186 116;
+  --c-400: 251 146 60;
+  --c-500: 249 115 22;
+  --c-600: 234 88 12;
+  --c-700: 194 65 12;
+  --c-800: 154 52 18;
+  --c-900: 124 45 18;
+  --c-950: 67 20 7;
+  --surface: 255 255 255;
+  --accent: 251 146 60;
+  --accent-2: 244 63 94;
+  --sidebar: 248 240 227;
+  --hills: 245 230 211;
+  --caravan: 0.25;
+  --page: linear-gradient(to bottom right, #ffffff, #fffaf5, #fff4e6);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --c-50: 241 245 249;
+  --c-100: 226 232 240;
+  --c-200: 203 213 225;
+  --c-300: 135 149 170;
+  --c-400: 100 116 139;
+  --c-500: 71 85 105;
+  --c-600: 71 85 105;
+  --c-700: 51 65 85;
+  --c-800: 51 65 85;
+  --c-900: 30 41 59;
+  --c-950: 15 23 42;
+  --surface: 255 255 255;
+  --accent: 37 99 235;
+  --accent-2: 124 58 237;
+  --sidebar: 241 245 249;
+  --hills: 232 237 243;
+  --caravan: 0;
+  --page: linear-gradient(to bottom right, #ffffff, #fafbfc, #f4f6f9);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-50: 41 49 63;
+  --c-100: 52 62 79;
+  --c-200: 74 86 105;
+  --c-300: 133 146 168;
+  --c-400: 156 169 189;
+  --c-500: 180 192 208;
+  --c-600: 197 207 220;
+  --c-700: 211 218 228;
+  --c-800: 216 223 232;
+  --c-900: 226 232 240;
+  --c-950: 244 247 250;
+  --surface: 29 35 46;
+  --accent: 246 165 92;
+  --accent-2: 244 63 94;
+  --sidebar: 29 35 46;
+  --hills: 26 32 42;
+  --caravan: 0;
+  --page: linear-gradient(to bottom right, #12161d, #12161d, #151a22);
+}
+
+[data-theme="forest"] {
+  color-scheme: light;
+  --c-50: 237 244 233;
+  --c-100: 214 229 206;
+  --c-200: 179 205 169;
+  --c-300: 122 159 112;
+  --c-400: 84 127 75;
+  --c-500: 69 112 64;
+  --c-600: 57 99 47;
+  --c-700: 45 85 40;
+  --c-800: 40 74 37;
+  --c-900: 32 60 31;
+  --c-950: 20 41 15;
+  --surface: 252 254 250;
+  --accent: 47 125 79;
+  --accent-2: 122 176 84;
+  --sidebar: 230 239 224;
+  --hills: 207 224 197;
+  --caravan: 0;
+  --page: linear-gradient(to bottom right, #f8fbf5, #f2f7ee, #e9f1e3);
+}
+
+/* Dark needs softer signal colours, and shadows that darken instead of glow */
+[data-theme="dark"] .headline-note { color: #fca5a5; }
+[data-theme="dark"] .vote-btn.liked { background: rgb(34 197 94 / 0.25); }
+[data-theme="dark"] .vote-btn.disliked { background: rgb(239 68 68 / 0.25); }
+[data-theme="dark"] [class*="shadow-"] { --tw-shadow-color: rgb(0 0 0 / 0.3); --tw-shadow: var(--tw-shadow-colored); }
