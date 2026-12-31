@@ -42,17 +42,19 @@ async def scrape_medium(publications: list[str], max_items: int = 20) -> list[di
     now = datetime.now(tz=timezone.utc)
     async with httpx.AsyncClient(timeout=20, headers=HEADERS, follow_redirects=True) as client:
 
-        async def fetch(name: str) -> list[dict]:
+        async def fetch(name: str) -> list[dict] | None:
             try:
                 resp = await client.get(f"https://medium.com/feed/{name}")
                 resp.raise_for_status()
                 return parse_feed(resp.content, now)
             except Exception as e:
                 print(f"[medium] Warning: feed '{name}' failed: {type(e).__name__}: {e}")
-                return []
+                return None
 
         feeds = await asyncio.gather(*[fetch(name) for name in publications])
 
-    items = [item for feed in feeds for item in feed]
+    if all(feed is None for feed in feeds):
+        raise RuntimeError("every feed failed")
+    items = [item for feed in feeds for item in feed or []]
     items.sort(key=lambda it: it["timestamp"], reverse=True)
     return items[:max_items]

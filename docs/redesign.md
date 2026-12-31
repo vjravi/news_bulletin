@@ -1,6 +1,6 @@
 # Oasis Reader as a shared web app: design, call flows and changes
 
-Status: proposal, nothing implemented. 30 December 2026.
+Status, 30 December 2026: phases 1 and 2 are built. Phases 3 to 5 are not.
 An architect agent wrote the design and a separate reviewer agent tested it. This is the merged result; [section 9](#9-what-the-review-changed) lists what the review changed.
 
 **Updated after your answers:** Google Cloud Run instead of Vercel, a two-stage headline and article process, Medium as a source, 50 articles per person per day, like and dislike as the only feedback, and European time. These parts came after the review, so the reviewer has not checked them.

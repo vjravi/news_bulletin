@@ -1,216 +1,108 @@
 # News Summarizer — Oasis Reader
 
-Aggregates AI/ML news from HackerNews, Medium publications, TLDR AI, and HuggingFace Papers, summarizes each item with a local LLM, and serves a personalized reading bulletin via FastAPI.
+Collects AI and tech news from Hacker News, Medium publications, TLDR AI and Hugging Face Papers, reads the promising articles, and serves a daily edition with short summaries.
 
-**Pipeline:** scrape (parallel) → summarize via an LLM → store JSON → refresh user profile → score items by relevance
+**Pipeline:** collect about 130-150 headlines → drop the weakest by headline → read about 80 articles in full → summarize, label and check each headline → show up to 50
 
-The LLM layer is wrapped with [LiteLLM](https://docs.litellm.ai), so the summarizer and recommender are model-agnostic — run a local model through Ollama, or point at Anthropic Claude or OpenAI by changing one config line (see [Configuration](#configuration)).
+**Stack:** FastAPI, plain JavaScript, Supabase Postgres, OpenAI `gpt-6-luna`
 
-**Serve:** FastAPI + vanilla JS frontend with a calendar archive and like/dislike voting
+The design and the planned next phases are in [`docs/redesign.md`](docs/redesign.md).
 
----
-
-## Quickstart (local)
-
-### Prerequisites
-
-- Python 3.11+
-- An LLM backend. By default this is [Ollama](https://ollama.com) running locally with the model pulled:
-
-```bash
-ollama pull qwen3:30b-a3b
-```
-
-(To use Anthropic Claude or OpenAI instead, see [Configuration](#configuration) — no local model needed.)
-
-### Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### Start the server
-
-```bash
-uvicorn src.api:app --reload --port 8000
-```
-
-Open `http://localhost:8000`. The bulletin is empty until the pipeline runs.
-
-### Run the pipeline (first time or on demand)
-
-```bash
-# Via the API
-curl -X POST http://localhost:8000/api/refresh
-
-# Or as a one-shot CLI
-python -m src.graph
-```
-
-The scheduler will also run automatically at the time configured in `config.yaml` (`scheduler.daily_at`).
+> **There is no login yet.** Run it on your own computer only. Anyone who can reach the server can use it and spend your OpenAI credit.
 
 ---
 
-## Running with Docker
+## Setup
 
-### Prerequisites
+Needs Python 3.11 or newer, a Supabase project and an OpenAI API key.
 
-- Docker and Docker Compose
-- [Ollama](https://ollama.com) running on your host machine (or a cloud LLM provider — see [Configuration](#configuration))
+1. Install the dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Create `.env.local` in the project folder. Git and Docker ignore it.
+
+   ```
+   DATABASE_URL=postgresql://postgres.<project>:<password>@<region>.pooler.supabase.com:6543/postgres
+   OPENAI_API_KEY=sk-...
+   ```
+
+   Use Supabase's **transaction pooler** string. Variables already set in your shell win over this file.
+
+3. Create the tables. This is safe to repeat.
+
+   ```bash
+   python -m src.db
+   ```
+
+4. Start the server and open `http://localhost:8000`:
+
+   ```bash
+   uvicorn src.api:app --reload --port 8000
+   ```
+
+## Building an edition
+
+Click **Refresh**, or run:
 
 ```bash
-ollama pull qwen3:30b-a3b
+python -m src.pipeline
 ```
 
-### Start the service
+- Nothing runs automatically until the daily trigger arrives in phase 3.
+- A finished day is left alone. A run that was interrupted, or in which a source failed, continues where it stopped.
+- Only one run can work on a day. If one is killed, the next can start once its 25-minute claim has expired.
+- The command exits with code 1 if the edition is still incomplete.
 
-```bash
-docker compose up --build
-```
+## How articles are chosen
 
-Open `http://localhost:8000`.
+1. **Headlines only.** The model labels each headline. Off-topic and less popular ones are skipped, except for a few random picks that show what this step gets wrong.
+2. **The article itself.** The rest are fetched and read. The model writes the summary, sets the final labels and marks headlines that are overstated or misleading.
 
-The container connects to Ollama on your host via `host.docker.internal`.
+Articles whose text cannot be read appear as "Headline only", without a summary. Everything left out stays in the "Not shown" list, and clicking a skipped headline reads it on the spot.
 
----
+Likes and dislikes are saved, but **do not change the order yet** (phase 4). For now, popularity within each source decides.
 
 ## Configuration
 
-Edit `config.yaml`:
+`config.yaml` holds the model, time zone, edition sizes, sources and the list of topics. To add a source, see [`docs/adding-sources.md`](docs/adding-sources.md).
 
-```yaml
-llm:
-  # Provider-agnostic via LiteLLM. The provider is encoded in the model string.
-  model: "ollama/qwen3:30b-a3b"
-  api_base: "http://localhost:11434"   # used by Ollama; ignored for cloud providers
+## Docker
 
-sources:
-  hackernews:
-    enabled: true
-    max_items: 20
-  medium:
-    enabled: true
-    publications:          # medium.com/feed/<name>
-      - "google-cloud"
-    max_items: 20
-  tldr:
-    enabled: true
-  papers:
-    enabled: true
-
-storage:
-  data_dir: "./data"
-  retention_days: 30
-
-scheduler:
-  enabled: true
-  daily_at: "07:00"        # 24h HH:MM
-  timezone: "America/Los_Angeles"
-
-recommender:
-  enabled: true
-  max_concurrent: 3        # max parallel scoring calls
-  score_model: null        # null => reuse llm.model
+```bash
+docker build -t oasis-reader .
+docker run --rm -p 127.0.0.1:8010:8010 --env-file .env.local oasis-reader
 ```
 
-### Choosing an LLM provider
+## Tests
 
-The summarizer and recommender call the LLM through [LiteLLM](https://docs.litellm.ai), so switching providers is a config change. The provider is encoded in the `llm.model` string; `llm.api_base` is only used for self-hosted backends like Ollama.
+Database tests need a throwaway Postgres, because **they wipe it**. Without `TEST_DATABASE_URL` they are skipped.
 
-| Provider | `llm.model` | `llm.api_base` | Credentials |
-|---|---|---|---|
-| **Ollama** (local, default) | `ollama/qwen3:30b-a3b` | `http://localhost:11434` | none |
-| **Anthropic Claude** | `anthropic/claude-opus-4-8` | _(omit / leave unused)_ | `ANTHROPIC_API_KEY` env var |
-| **OpenAI** | `openai/gpt-6-luna` | _(omit / leave unused)_ | `OPENAI_API_KEY` env var |
-
-To use a cloud provider:
-
-1. Set `llm.model` to the provider-prefixed model string (e.g. `anthropic/claude-opus-4-8` or `openai/gpt-6-luna`). For Claude, see the [model list](https://docs.anthropic.com/en/docs/about-claude/models) — e.g. `claude-opus-4-8`, `claude-sonnet-4-6`, `claude-haiku-4-5`.
-2. Export the matching API key before starting the server:
-
-   ```bash
-   export ANTHROPIC_API_KEY="sk-ant-..."   # for Claude
-   export OPENAI_API_KEY="sk-..."           # for OpenAI
-   ```
-
-3. `llm.api_base` is ignored for cloud providers — leave it as-is or remove it. No local model or Ollama is required.
-
-The `LLM_API_BASE` environment variable overrides `llm.api_base` (and the legacy `OLLAMA_BASE_URL` is still honored — set automatically in Docker Compose). These only affect self-hosted backends.
-
----
-
-## User Preferences & Recommendations
-
-- Click 👍 or 👎 on any article — saved immediately to `data/preferences.json`
-- The next pipeline run will generate a personal profile from your votes and score today's articles 0–100
-- Articles are ordered by score by default; switch to "Fresh Winds" (newest) or "Rising Sun" (most upvoted)
-- Your profile summary is visible at `GET /api/profile`
-
----
-
-## Adding New Sources
-
-See [`docs/adding-sources.md`](docs/adding-sources.md) for a full guide including the scraper contract, registration steps, and worked examples.
-
----
-
-## Data files
-
-| Path | Contents |
-|---|---|
-| `data/bulletins/{date}.json` | One bulletin per day; items include `recommendation_score` after a run with preferences |
-| `data/preferences.json` | Your like/dislike votes |
-| `data/profile.json` | LLM-generated user interest profile |
-
-Bulletins older than `retention_days` are deleted automatically.
-
----
-
-## Troubleshooting
-
-**Bulletin is empty after refresh**
-- If using Ollama: check it's running (`ollama serve` and `ollama list`) and that the model matches `config.yaml` (`llm.model` without the `ollama/` prefix)
-- If using a cloud provider: confirm the matching API key env var is set (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY`)
-- Check server logs for scraper or LLM errors
-
-**`Connection refused` / Ollama not reachable in Docker**
-- Confirm Ollama is running on your host
-- `OLLAMA_BASE_URL` is set to `http://host.docker.internal:11434` in `docker-compose.yml`
-
-**Recommendations not changing**
-- Vote on a few articles first, then trigger a refresh
-- Check `data/preferences.json` was written
-- Check `data/profile.json` was written after the refresh
-
----
+```bash
+pip install pytest
+docker run --rm -d --name oasis-test-db -p 127.0.0.1:54329:5432 -e POSTGRES_PASSWORD=test postgres:17
+TEST_DATABASE_URL="postgresql://postgres:test@127.0.0.1:54329/postgres?sslmode=disable" python -m pytest tests
+```
 
 ## Project structure
 
 ```
-src/
-  api.py            # FastAPI app
-  pipeline.py       # run_pipeline() + asyncio.Lock
-  scheduler.py      # APScheduler wrapper
-  preferences.py    # preferences.json + profile.json I/O
-  recommender.py    # profile refresh + item scoring
-  graph.py          # LangGraph pipeline
-  config.py         # Config loader
-  summarizer.py     # Ollama summarization
-  storage.py        # JSON bulletin storage
-  scrapers/
-    hackernews.py
-    medium.py
-    ids.py          # stable article IDs
-    tldr.py
-    papers.py
-static/
-  app.js            # SPA frontend
-templates/
-  bulletin.html.j2  # Jinja2 shell
-docs/
-  adding-sources.md
-data/               # Generated JSON (git-ignored)
+schema.sql            # database tables
 config.yaml
-docker-compose.yml
-Dockerfile
+src/
+  api.py              # FastAPI routes
+  pipeline.py         # builds the daily edition
+  enrich.py           # the two model stages
+  fetch_article.py    # safe page fetching and text extraction
+  recommender.py      # ranking, no model calls
+  llm.py              # OpenAI call
+  db.py               # all database access
+  config.py
+  scrapers/           # one file per source; ids.py makes stable article IDs
+static/app.js         # page logic
+templates/            # page shell
+tests/
+docs/
 ```

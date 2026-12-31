@@ -65,8 +65,11 @@ async def scrape_tldr() -> list[dict]:
                     break
 
         if not newsletter_url:
-            return []
+            raise RuntimeError("no newsletter found in the archive")
 
         resp2 = await client.get(newsletter_url)
         resp2.raise_for_status()
-        return parse_newsletter(resp2.text, newsletter_url)
+        items = parse_newsletter(resp2.text, newsletter_url)
+        if not items:
+            raise RuntimeError(f"no stories found in {newsletter_url}")
+        return items

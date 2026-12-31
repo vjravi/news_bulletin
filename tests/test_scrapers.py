@@ -1,8 +1,6 @@
-import asyncio
 from datetime import datetime, timezone
 
-from src import summarizer
-from src.graph import _dedupe
+from src.pipeline import merge_duplicates
 from src.scrapers.ids import article_id, clean_url
 from src.scrapers.medium import parse_feed
 from src.scrapers.papers import parse_papers
@@ -50,14 +48,7 @@ def test_papers_use_abstract_and_upvotes():
     assert (item["url"], item["raw_text"], item["score"]) == ("https://huggingface.co/papers/2612.1", "Abstract", 7)
 
 
-def test_dedupe_keeps_copy_with_text():
-    items = [{"id": "a", "raw_text": ""}, {"id": "a", "raw_text": "text"}, {"id": "b", "raw_text": ""}]
-    assert _dedupe(items) == [{"id": "a", "raw_text": "text"}, {"id": "b", "raw_text": ""}]
-
-
-def test_title_only_item_gets_no_summary_and_no_llm_call(monkeypatch):
-    async def fail(*args):
-        raise AssertionError("LLM must not be called")
-    monkeypatch.setattr(summarizer, "acomplete", fail)
-    item = {"id": "a", "title": "OpenRA", "raw_text": ""}
-    assert asyncio.run(summarizer.summarize_item(item, "m", None)) == {"id": "a", "title": "OpenRA", "summary": ""}
+def test_duplicates_keep_popularity_and_longest_text():
+    hn = {"id": "a", "source": "hackernews", "score": 90, "raw_text": ""}
+    tldr = {"id": "a", "source": "tldr", "score": 0, "raw_text": "blurb"}
+    assert merge_duplicates([tldr, hn]) == [{**hn, "raw_text": "blurb"}]

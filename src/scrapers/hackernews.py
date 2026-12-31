@@ -40,4 +40,7 @@ async def scrape_hackernews(max_items: int = 20) -> list[dict]:
             }
 
         stories = await asyncio.gather(*[fetch(sid) for sid in story_ids])
-        return [s for s in stories if s]
+        stories = [s for s in stories if s]
+        if not stories:
+            raise RuntimeError("no story could be loaded")
+        return stories

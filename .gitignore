@@ -51,9 +51,6 @@ htmlcov/
 *.swp
 *.swo
 
-# Docker
-.dockerignore
-
 # Logs
 *.log
 logs/

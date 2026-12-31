@@ -1,23 +1,22 @@
 llm:
-  # Provider-agnostic via LiteLLM. The provider is encoded in the model string.
-  #   Ollama (local):  "ollama/qwen3:30b-a3b"   (set api_base to your Ollama server)
-  #   Anthropic:       "anthropic/claude-sonnet-4-6"   (set ANTHROPIC_API_KEY env var)
-  #   OpenAI:          "openai/gpt-6-luna"            (set OPENAI_API_KEY env var)
-  model: "openai/gpt-6-luna"
-  # Models offered in the UI dropdown. The selected model applies to that refresh run only.
-  models:
-    - "ollama/qwen3:8b"
-    - "openai/gpt-6-luna"
-    - "anthropic/claude-sonnet-4-6"
-  api_base: "http://localhost:11434"   # used by Ollama; ignored/null for cloud providers
+  model: "gpt-6-luna"        # OpenAI; needs the OPENAI_API_KEY environment variable
+  max_concurrent: 8
+
+timezone: "Europe/Berlin"    # decides which day an edition belongs to
+
+edition:
+  shortlist: 80              # articles read in full per day, shared by all users
+  wildcards: 8               # of those, random picks from the rejected headlines
+  shown: 50                  # articles shown per person per day
+  text_retention_days: 30    # article text is cleared after this; summaries stay forever
 
 sources:
   hackernews:
     enabled: true
-    max_items: 20
+    max_items: 60
   medium:
     enabled: true
-    publications:          # medium.com/feed/<name>
+    publications:            # medium.com/feed/<name>
       - "google-cloud"
       - "google-developer-experts"
       - "netflix-techblog"
@@ -29,19 +28,30 @@ sources:
   papers:
     enabled: true
 
-storage:
-  data_dir: "./data"
-  retention_days: 30
-
-output:
-  html_path: "./output/bulletin.html"
-
-scheduler:
-  enabled: true
-  daily_at: "07:00"
-  timezone: "America/Los_Angeles"
-
-recommender:
-  enabled: true
-  max_concurrent: 3
-  score_model: null   # null => reuse ollama.model
+# The only topics the model may use. "off-topic" must stay: it marks headlines to drop.
+topics:
+  foundation-models: "new AI models, their capabilities and benchmarks"
+  ai-agents: "agents, tool use, multi-agent systems"
+  rag-and-search: "retrieval, embeddings, search, recommendation"
+  ai-coding-tools: "coding assistants and AI-written code"
+  ai-engineering: "building, evaluating and running applications on top of AI models"
+  training-and-fine-tuning: "training methods, reinforcement learning, datasets"
+  inference-and-chips: "serving, optimization, GPUs and AI chips"
+  open-and-local-models: "open-weight models, running models yourself"
+  computer-vision: "understanding images and video, 3D"
+  speech-and-audio: "speech, music, sound"
+  image-and-video-generation: "generating images, video or 3D scenes"
+  robotics: "robots, embodied AI, autonomous driving"
+  ai-safety: "alignment, interpretability, misuse"
+  ai-policy-and-law: "regulation, copyright, court cases about AI or tech"
+  ai-business: "AI companies, funding, markets, strategy"
+  ai-and-society: "effects of AI on work, education and culture"
+  ai-for-science-and-health: "AI used in medicine, biology, physics and other sciences"
+  machine-learning-theory: "classic ML, statistics and theory"
+  data-and-databases: "databases, data engineering, analytics"
+  cloud-and-infrastructure: "cloud platforms, networking, operations"
+  software-development: "programming languages, tools and practices"
+  security-and-privacy: "vulnerabilities, attacks, encryption, surveillance"
+  hardware-and-devices: "computers, electronics, consumer devices"
+  science: "science not involving AI"
+  off-topic: "nothing to do with AI, software, technology or science"
