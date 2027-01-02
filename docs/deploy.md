@@ -1,6 +1,6 @@
 # Deploying to Google Cloud Run
 
-One-time setup. Afterwards, every push to `main` tests and deploys by itself, and GitHub starts the daily run.
+One-time setup. Afterwards, every push to `main` tests and deploys by itself, and Cloud Scheduler starts the daily run.
 
 Replace the values in the first block. Run everything in one terminal, in the project folder.
 
@@ -69,7 +69,23 @@ gcloud run deploy oasis-reader --image $IMAGE --region $REGION --service-account
 
 `--allow-unauthenticated` makes the address reachable. The app itself then asks for the Google login.
 
-## 5. Let GitHub deploy and start the daily run
+## 5. Daily schedule
+
+One schedule starts the job at 03:05 and 04:05. The second run finishes what the first could not, and otherwise does nothing.
+
+```bash
+gcloud services enable cloudscheduler.googleapis.com
+SCHEDULER=oasis-scheduler@$PROJECT_ID.iam.gserviceaccount.com
+gcloud iam service-accounts create oasis-scheduler
+gcloud run jobs add-iam-policy-binding oasis-daily --region $REGION \
+  --member=serviceAccount:$SCHEDULER --role=roles/run.invoker
+gcloud scheduler jobs create http oasis-daily --location $REGION \
+  --schedule "5 3,4 * * *" --time-zone Europe/Berlin --http-method POST \
+  --uri https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/oasis-daily:run \
+  --oauth-service-account-email $SCHEDULER
+```
+
+## 6. Let GitHub deploy
 
 GitHub signs in without a stored key. Only the `main` branch of this repository is accepted.
 
@@ -98,4 +114,4 @@ The workflows start working once they are on `main`.
 
 - **Invite or remove someone:** `gcloud run services update oasis-reader --region $REGION --update-env-vars "^;^ALLOWED_EMAILS=a@example.com,b@example.com"`. It works at once. Give the full list every time.
 - **Changed `schema.sql`:** run `python -m src.db` before pushing.
-- **Public repository:** GitHub switches the daily schedule off after 60 days without activity in the repo. The page then shows that the newest edition is old.
+- **Start a run by hand:** use the Refresh button, or **Actions → Daily edition → Run workflow** on GitHub.

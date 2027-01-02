@@ -107,7 +107,7 @@ function setReadingList(on) {
   btn.classList.toggle("hover:bg-orange-50", !on);
 }
 
-// The daily run may have failed, or GitHub may have switched the schedule off
+// The daily run may have failed
 function showStaleNotice() {
   const newest = state.availableDates[0];
   const stale = newest && new Date(state.today) - new Date(newest) > 24 * 3600 * 1000;

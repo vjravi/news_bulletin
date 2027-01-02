@@ -13,6 +13,11 @@ from src import db
 
 SESSION_DAYS = 30
 
+# For your own computer only: everyone who reaches the server is the same user, without a login
+LOCAL_MODE = os.environ.get("LOCAL_MODE") == "1"
+if LOCAL_MODE and "K_SERVICE" in os.environ:  # set by Cloud Run
+    raise RuntimeError("LOCAL_MODE turns the login off and must not be used online")
+
 oauth = OAuth()
 oauth.register(
     "google",
@@ -41,6 +46,8 @@ def is_allowed(email: str) -> bool:
 
 
 def signed_in_user(request: Request) -> int | None:
+    if LOCAL_MODE:
+        return db.save_user("local", "local")
     user = request.session.get("user")
     return user["id"] if user and is_allowed(user["email"]) else None
 

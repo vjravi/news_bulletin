@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import pytest
 from authlib.integrations.starlette_client import OAuthError
 from fastapi.routing import APIRoute
@@ -95,3 +99,16 @@ def test_refresh_starts_the_cloud_run_job(monkeypatch):
     monkeypatch.setattr(job.httpx, "post", lambda url, **kw: calls.append((url, kw["headers"])) or Reply())
     job.start({}, None)
     assert calls == [("https://run.googleapis.com/v2/projects/p/locations/r/jobs/j:run", {"Authorization": "Bearer t"})]
+
+
+def test_local_mode_needs_no_login(database, monkeypatch):
+    monkeypatch.setattr(auth, "LOCAL_MODE", True)
+    client = client_with_session()
+    assert client.get("/api/saved").status_code == 200
+    assert client.put("/api/saved/x", headers={"origin": "https://evil.example"}).status_code == 403
+
+
+def test_local_mode_refuses_to_start_online():
+    env = {**os.environ, "LOCAL_MODE": "1", "K_SERVICE": "oasis-reader"}
+    result = subprocess.run([sys.executable, "-c", "import src.auth"], env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and "must not be used online" in result.stderr

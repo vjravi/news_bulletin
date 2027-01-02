@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 # Set before the app is imported, so real settings from .env.local are never used
 os.environ.update(SESSION_SECRET="test", GOOGLE_CLIENT_ID="test-client", GOOGLE_CLIENT_SECRET="test",
-                  ALLOWED_EMAILS="Anna@example.com, ben@example.com", DAILY_JOB="")
+                  ALLOWED_EMAILS="Anna@example.com, ben@example.com", DAILY_JOB="", LOCAL_MODE="")
 
 from src import api, db  # noqa: E402
 

@@ -1,0 +1,33 @@
+# The whole app on your own computer, with its own database and no login:
+#   OPENAI_API_KEY=sk-... docker compose up --build
+# Ports are open to this computer only.
+services:
+  app:
+    build: .
+    command: sh -c "python -m src.db && exec uvicorn src.api:app --host 0.0.0.0 --port 8010"
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8010"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY, in your shell or in a file called .env}
+      DATABASE_URL: postgresql://postgres:local@db:5432/postgres?sslmode=disable
+      LOCAL_MODE: "1"
+      SESSION_SECRET: local
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: local
+    ports:
+      - "127.0.0.1:${DB_PORT:-54329}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:
