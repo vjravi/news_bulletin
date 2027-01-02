@@ -23,7 +23,6 @@
           orange: Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map(n => [n, themed(`c-${n}`)])),
           white: themed("surface"),
           "sunset-orange": themed("accent"),
-          "sunset-rose": themed("accent-2"),
           "sand-sidebar": themed("sidebar"),
         },
         fontFamily: { "sans": ["'Plus Jakarta Sans'", "sans-serif"] },
@@ -73,9 +72,7 @@
   <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between">
     <div class="flex items-center gap-6">
       <div class="flex items-center gap-3">
-        <div class="bg-gradient-to-br from-sunset-orange to-sunset-rose p-2 rounded-xl text-white shadow-lg shadow-orange-200">
-          <span class="material-symbols-outlined block text-xl">landscape</span>
-        </div>
+        <img src="/static/favicon.svg" alt="" class="h-10 w-10 shrink-0"/>
         <div class="hidden sm:block">
           <h1 class="text-lg font-extrabold leading-tight text-orange-950 tracking-tight">Oasis Reader</h1>
           <p id="bulletin-date-label" class="text-[10px] uppercase tracking-widest text-orange-500 font-bold"></p>
