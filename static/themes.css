@@ -1,7 +1,29 @@
 /* One block per theme. --c-* is the main colour from palest to strongest; --surface is the card
    background and also the text on strong buttons. Numbers are red, green and blue. */
 
-:root, [data-theme="sand"] {
+:root, [data-theme="forest"] {
+  color-scheme: light;
+  --c-50: 237 244 233;
+  --c-100: 214 229 206;
+  --c-200: 179 205 169;
+  --c-300: 122 159 112;
+  --c-400: 84 127 75;
+  --c-500: 69 112 64;
+  --c-600: 57 99 47;
+  --c-700: 45 85 40;
+  --c-800: 40 74 37;
+  --c-900: 32 60 31;
+  --c-950: 20 41 15;
+  --surface: 252 254 250;
+  --accent: 47 125 79;
+  --accent-2: 122 176 84;
+  --sidebar: 230 239 224;
+  --hills: 207 224 197;
+  --caravan: 0;
+  --page: linear-gradient(to bottom right, #f8fbf5, #f2f7ee, #e9f1e3);
+}
+
+[data-theme="sand"] {
   color-scheme: light;
   --c-50: 255 247 237;
   --c-100: 255 237 213;
@@ -65,28 +87,6 @@
   --hills: 26 32 42;
   --caravan: 0;
   --page: linear-gradient(to bottom right, #12161d, #12161d, #151a22);
-}
-
-[data-theme="forest"] {
-  color-scheme: light;
-  --c-50: 237 244 233;
-  --c-100: 214 229 206;
-  --c-200: 179 205 169;
-  --c-300: 122 159 112;
-  --c-400: 84 127 75;
-  --c-500: 69 112 64;
-  --c-600: 57 99 47;
-  --c-700: 45 85 40;
-  --c-800: 40 74 37;
-  --c-900: 32 60 31;
-  --c-950: 20 41 15;
-  --surface: 252 254 250;
-  --accent: 47 125 79;
-  --accent-2: 122 176 84;
-  --sidebar: 230 239 224;
-  --hills: 207 224 197;
-  --caravan: 0;
-  --page: linear-gradient(to bottom right, #f8fbf5, #f2f7ee, #e9f1e3);
 }
 
 /* Dark needs softer signal colours, and shadows that darken instead of glow */
