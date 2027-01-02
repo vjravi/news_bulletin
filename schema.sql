@@ -52,4 +52,8 @@ alter table articles enable row level security;
 alter table votes enable row level security;
 alter table saved enable row level security;
 alter table runs enable row level security;
-revoke all on users, articles, votes, saved, runs from anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then  -- only Supabase has these roles
+    revoke all on users, articles, votes, saved, runs from anon, authenticated;
+  end if;
+end $$;

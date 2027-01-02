@@ -32,7 +32,7 @@ An architect agent wrote the design and a separate reviewer agent tested it. Thi
 | Hosting | Google Cloud Run: one web service, one daily job, same Docker image | See the comparison below |
 | Database | Supabase Postgres | Your suggestion; no blocker found |
 | Login | Authlib + signed cookie, not Supabase Auth | Supabase Auth works from Python, but nothing else here would use it. Authlib is less code to own |
-| Schedule | A GitHub Actions workflow starts the Cloud Run job daily at 03:05 and 04:05 Europe/Berlin | Your request. GitHub only triggers; the scraping runs on Google. See below |
+| Schedule | Cloud Scheduler starts the Cloud Run job daily at 03:05 and 04:05 Europe/Berlin (GitHub Actions until 2 January 2027) | Your request. GitHub only triggers; the scraping runs on Google. See below |
 | Model | `gpt-6-luna`, reasoning off, structured output | $0.10 in / $0.50 out per 1M tokens [12]. Fall back to `gpt-6.1-terra` ($1 / $5) only if it fails the test in section 6 |
 | Feedback | Like and dislike only | Your call. Reason buttons and self-written rules are left out |
 | Embeddings | None in v1 | Supabase has pgvector if labels turn out to be too coarse |
@@ -52,6 +52,8 @@ An architect agent wrote the design and a separate reviewer agent tested it. Thi
 Cloud Run also sleeps when idle, so expect a first load of some seconds. The free tier covers 240,000 vCPU-seconds of job time a month; two 10-minute runs a day would use about 36,000. Set a budget alert, because Cloud Run bills beyond the free tier instead of stopping.
 
 ### Schedule in GitHub Actions
+
+> **Changed on 2 January 2027:** Cloud Scheduler now starts the job at the same times. GitHub started the 03:05 run at 10:38 and 09:59 on the first two days. The rest of this section describes the original plan; the manual start and the deployment still use GitHub.
 
 - `.github/workflows/daily.yml` runs at 03:05 and 04:05 Europe/Berlin. GitHub can delay or drop runs at the start of the hour, so it avoids :00 [3].
 - **Target window: 03:00-04:30.** Each run should take minutes, so both normally finish inside it. GitHub does not guarantee start times; a late run still goes ahead, because a late edition beats none. If the window must be strict, use Cloud Scheduler.

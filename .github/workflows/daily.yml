@@ -1,11 +1,7 @@
 name: Daily edition
 
+# Cloud Scheduler starts the daily runs (docs/deploy.md). This is the button for an extra run.
 on:
-  schedule:
-    - cron: "5 3 * * *"
-      timezone: "Europe/Berlin"
-    - cron: "5 4 * * *" # finishes what the first run could not; otherwise does nothing
-      timezone: "Europe/Berlin"
   workflow_dispatch:
 
 permissions:
